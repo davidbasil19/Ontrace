@@ -3,7 +3,7 @@
 // lib/dealServer.ts (validation, storage, status), plus the API route handlers.
 // Run: npm test
 import { Clock, FailedTransactionMetadata, LiteSVM, TransactionMetadata } from "litesvm";
-import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
+import { ComputeBudgetProgram, Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, TransactionInstruction } from "@solana/web3.js";
 import {
   MINT_SIZE,
   NATIVE_MINT,
@@ -179,6 +179,26 @@ async function main() {
   reuse.partialSign(maker);
   ok(/in use/i.test((await S.createInstant(t1c, d1.nonce, d1.nonceValue, txToB64(reuse))) ?? ""), "a deposit already backing a live deal can't be reused");
   ok(S.txFor((await S.getDeal(t1.id))!, X) === null, "a stranger gets nothing to take");
+  // Wallets like Phantom add their own fee / guard instructions when signing.
+  const t1w = terms(maker, { giveMint: MEME.toBase58(), giveAmount: "7", wantAmount: "7", taker: B });
+  const fresh2 = await freeNonce(maker);
+  const walletTx = await buildSwapTx(conn, { terms: t1w, buyer: B, ...fresh2 });
+  walletTx.instructions.splice(1, 0, ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 5000 }), ComputeBudgetProgram.setComputeUnitLimit({ units: 90000 }));
+  walletTx.add(new TransactionInstruction({ programId: new PublicKey("L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95"), keys: [], data: Buffer.from([0]) }));
+  walletTx.partialSign(maker);
+  ok((await S.createInstant(t1w, fresh2.nonce, fresh2.nonceValue, txToB64(walletTx))) === null, "wallet-added fee / guard instructions are accepted");
+  const t1e = terms(maker, { giveMint: MEME.toBase58(), giveAmount: "7", wantAmount: "7", taker: B });
+  const fresh3 = await freeNonce(maker);
+  const evil = await buildSwapTx(conn, { terms: t1e, buyer: B, ...fresh3 });
+  evil.add(SystemProgram.transfer({ fromPubkey: buyer.publicKey, toPubkey: maker.publicKey, lamports: 5 * LAMPORTS_PER_SOL }));
+  evil.partialSign(maker);
+  ok(/match/i.test((await S.createInstant(t1e, fresh3.nonce, fresh3.nonceValue, txToB64(evil))) ?? ""), "a hidden extra transfer is rejected");
+  const t1n = terms(maker, { giveMint: MEME.toBase58(), giveAmount: "7", wantAmount: "7", taker: B });
+  const moved = await buildSwapTx(conn, { terms: t1n, buyer: B, ...fresh3 });
+  const adv = moved.instructions.shift()!;
+  moved.instructions.splice(1, 0, adv);
+  moved.partialSign(maker);
+  ok((await S.createInstant(t1n, fresh3.nonce, fresh3.nonceValue, txToB64(moved))) !== null, "deposit instruction out of place is rejected");
 
   console.log("\n3) Buyer takes it atomically");
   const mSol = sol(maker.publicKey), bSol = sol(buyer.publicKey);

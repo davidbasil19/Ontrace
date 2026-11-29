@@ -208,7 +208,27 @@ async function leg(conn: Connection, mint: string, amount: bigint, from: PublicK
   ];
 }
 
-/** Server-side: rebuilds the swap and checks the seller's signature on it. */
+// Instructions wallets may add on their own when signing (fees, safety guards).
+// They can't move funds; anything else extra is rejected.
+export const WALLET_EXTRA_PROGRAMS = new Set([
+  ComputeBudgetProgram.programId.toBase58(),
+  "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95", // Lighthouse (Phantom / Solflare transaction guard)
+]);
+
+const sameIx = (a: TransactionInstruction, b: TransactionInstruction) =>
+  a.programId.equals(b.programId) &&
+  Buffer.from(a.data).equals(Buffer.from(b.data)) &&
+  a.keys.length === b.keys.length &&
+  a.keys.every((k, i) => k.pubkey.equals(b.keys[i].pubkey));
+
+const describe = (ixs: TransactionInstruction[]) => ixs.map((i) => i.programId.toBase58().slice(0, 6)).join(",");
+
+/**
+ * Server-side check of a seller-signed swap: every instruction of the deal must
+ * be present, unchanged and in order; the only extras allowed are wallet fee or
+ * guard instructions; fee payer, nonce and signers must match; and the seller's
+ * signature must be valid over the exact message the buyer will sign.
+ */
 export async function verifySignedSwap(conn: Connection, p: SwapParams, signedB64: string): Promise<string | null> {
   let signed: Transaction;
   try {
@@ -216,12 +236,25 @@ export async function verifySignedSwap(conn: Connection, p: SwapParams, signedB6
   } catch {
     return "Signed deal is unreadable";
   }
-  const expected = await buildSwapTx(conn, p);
-  const msgA = signed.serializeMessage();
-  const msgB = expected.serializeMessage();
-  if (!Buffer.from(msgA).equals(Buffer.from(msgB))) return "Signed deal doesn't match its terms";
+  const built = await buildSwapTx(conn, p);
+  // nonceInfo keeps the advance instruction outside .instructions until compiled.
+  const expected = { instructions: [built.nonceInfo!.nonceInstruction, ...built.instructions] };
+  if (!signed.feePayer?.equals(new PublicKey(p.buyer))) return "Signed deal has the wrong fee payer";
+  if (signed.recentBlockhash !== p.nonceValue) return "Signed deal uses the wrong deposit value";
+
+  const core = (ixs: TransactionInstruction[]) => ixs.filter((ix) => !WALLET_EXTRA_PROGRAMS.has(ix.programId.toBase58()));
+  const got = core(signed.instructions);
+  const want = core(expected.instructions);
+  if (got.length !== want.length || !got.every((ix, i) => sameIx(ix, want[i])))
+    return `Signed deal doesn't match its terms (signed: ${describe(signed.instructions)} · expected: ${describe(expected.instructions)})`;
+  // Durable nonce: the advance must be the very first instruction.
+  if (!sameIx(signed.instructions[0], expected.instructions[0])) return "Deposit instruction must come first";
+
+  const msg = signed.serializeMessage();
+  const signers = new Set(signed.signatures.map((s) => s.publicKey.toBase58()));
+  if (signers.size !== 2 || !signers.has(p.buyer) || !signers.has(p.terms.maker)) return "Signed deal has unexpected signers";
   const sig = signed.signatures.find((s) => s.publicKey.toBase58() === p.terms.maker)?.signature;
-  if (!sig || !ed25519.verify(sig, msgA, new PublicKey(p.terms.maker).toBytes())) return "Seller signature is invalid";
+  if (!sig || !ed25519.verify(sig, msg, new PublicKey(p.terms.maker).toBytes())) return "Seller signature is invalid";
   return null;
 }
 
