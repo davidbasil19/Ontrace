@@ -146,10 +146,15 @@ export async function buildReclaimTx(conn: Connection, maker: PublicKey, slots: 
   return finalize(conn, tx, maker);
 }
 
+// Always set our own compute budget. Wallets (e.g. Phantom) only inject their
+// own fee instructions when a transaction has none, and they put them at the
+// front, which would break the durable-nonce rule (advance must come first).
+const MIN_CU_PRICE = 1_000; // micro-lamports per CU (~0.0000002 SOL per deal)
 function feeIxs() {
-  return PRIORITY_FEE > 0
-    ? [ComputeBudgetProgram.setComputeUnitLimit({ units: 120_000 }), ComputeBudgetProgram.setComputeUnitPrice({ microLamports: PRIORITY_FEE })]
-    : [];
+  return [
+    ComputeBudgetProgram.setComputeUnitLimit({ units: 200_000 }),
+    ComputeBudgetProgram.setComputeUnitPrice({ microLamports: Math.max(PRIORITY_FEE, MIN_CU_PRICE) }),
+  ];
 }
 
 async function finalize(conn: Connection, tx: Transaction, feePayer: PublicKey) {
@@ -248,7 +253,8 @@ export async function verifySignedSwap(conn: Connection, p: SwapParams, signedB6
   if (got.length !== want.length || !got.every((ix, i) => sameIx(ix, want[i])))
     return `Signed deal doesn't match its terms (signed: ${describe(signed.instructions)} · expected: ${describe(expected.instructions)})`;
   // Durable nonce: the advance must be the very first instruction.
-  if (!sameIx(signed.instructions[0], expected.instructions[0])) return "Deposit instruction must come first";
+  if (!sameIx(signed.instructions[0], expected.instructions[0]))
+    return "Your wallet rearranged the deal, so it couldn't be saved. Please try again; if it keeps happening, try another wallet (e.g. Solflare or Backpack).";
 
   const msg = signed.serializeMessage();
   const signers = new Set(signed.signatures.map((s) => s.publicKey.toBase58()));

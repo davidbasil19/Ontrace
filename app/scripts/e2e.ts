@@ -194,9 +194,10 @@ async function main() {
   evil.partialSign(maker);
   ok(/match/i.test((await S.createInstant(t1e, fresh3.nonce, fresh3.nonceValue, txToB64(evil))) ?? ""), "a hidden extra transfer is rejected");
   const t1n = terms(maker, { giveMint: MEME.toBase58(), giveAmount: "7", wantAmount: "7", taker: B });
-  const moved = await buildSwapTx(conn, { terms: t1n, buyer: B, ...fresh3 });
-  const adv = moved.instructions.shift()!;
-  moved.instructions.splice(1, 0, adv);
+  const built = await buildSwapTx(conn, { terms: t1n, buyer: B, ...fresh3 });
+  // Like a wallet that puts its own instruction in front of the deposit step.
+  const moved = new Transaction({ feePayer: buyer.publicKey, recentBlockhash: fresh3.nonceValue });
+  moved.add(built.instructions[0], built.nonceInfo!.nonceInstruction, ...built.instructions.slice(1));
   moved.partialSign(maker);
   ok((await S.createInstant(t1n, fresh3.nonce, fresh3.nonceValue, txToB64(moved))) !== null, "deposit instruction out of place is rejected");
 
