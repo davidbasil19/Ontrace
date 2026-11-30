@@ -11,29 +11,31 @@ import { goodDeal, KindTag, SideTag } from "./OffersBoard";
 import ShareBlink from "./ShareBlink";
 import TokenBadge from "./TokenBadge";
 import { TokenCheck, WalletRep, WhatYouSign } from "./Trust";
+import Receipt from "./Receipt";
+import { useHiddenSellers } from "@/lib/hidden";
+import { useState } from "react";
 
 export default function DealCard({ address, initial, isNew, autoRequest }: { address: string; initial: DealJSON | null; isNew?: boolean; autoRequest?: boolean }) {
   const { data, error, reload } = useJson<DealJSON>(`/api/deals/${address}`, 10000);
-  const o = data ?? (error ? null : initial);
+  const o = data ?? initial;
+  void error;
   const t = useTokens(o ? [o.giveMint, o.wantMint] : []);
   const { publicKey } = useWallet();
   const { busy, request, confirm, take, cancel } = useDeals();
   const me = publicKey?.toBase58();
+  const { isHidden, toggle } = useHiddenSellers();
+  const [reported, setReported] = useState<string | null>(null);
 
-  if (!o || o.state !== "open") {
+  if (!o) {
     return (
       <div className="card mx-auto max-w-xl p-8 text-center">
-        <h1 className="text-xl font-bold">{o?.state === "filled" ? "This deal was filled" : "This deal is closed"}</h1>
-        <p className="mt-2 text-muted">
-          {o?.state === "filled" ? "Both sides swapped in one transaction." : "It was taken, cancelled or has ended."}
-          {o?.fillSig && (
-            <a className="ml-1 text-accent underline" href={explorerTx(o.fillSig)} target="_blank" rel="noreferrer">View transaction</a>
-          )}
-        </p>
-        <Link href="/" className="btn-accent mt-6">Browse open deals</Link>
+        <h1 className="text-xl font-bold">Deal not found</h1>
+        <p className="mt-2 text-muted">No deal with this ID exists on OnTrace. If someone sent you this link, be careful.</p>
+        <Link href="/" className="btn-accent mt-6">Browse open offers</Link>
       </div>
     );
   }
+  if (o.state !== "open") return <Receipt d={o} isMaker={me === o.maker} />;
 
   const lite = (m: string): TokenLite => t[m] ?? { mint: m, symbol: short(m, 3), decimals: null, priceUsd: null };
   const v = dealView(o, lite(o.giveMint), lite(o.wantMint));
@@ -114,17 +116,43 @@ export default function DealCard({ address, initial, isNew, autoRequest }: { add
           <Stat k="Price" v={`${fmtNum(v.price, 10)} ${v.pay.symbol}`} />
           <Stat k="vs market" v={fmtPct(v.vsMarket)} tone={v.vsMarket == null ? "" : goodDeal(v.side, v.vsMarket) ? "text-up" : "text-down"} />
           <Stat k="Expires in" v={timeLeft(o.expiresAt)} />
-          <Stat k="Counterparty" v={o.taker ? `🔒 ${short(o.taker)}` : "Anyone (seller confirms)"} />
+          <Stat k="Who can take it" v={o.taker ? `🔒 ${short(o.taker)}` : "Anyone (seller approves)"} />
           <Stat k="Deal ID" v={o.id} />
           <Stat k="Created" v={timeAgo(o.createdAt)} />
         </div>
+        {o.flagged && (
+          <div className="rounded-xl border border-down/40 bg-down/10 p-3 text-sm text-down">
+            🚨 Several people reported this deal. It&apos;s hidden from public lists. Check the token and seller very carefully.
+          </div>
+        )}
+        <GiveGet o={o} v={v} me={me} />
         <TokenCheck mint={v.token.mint} />
         <WalletRep address={o.maker} />
         {nextStep && <div className="rounded-xl border border-accent/30 bg-accent/5 p-3 text-sm text-accent">{nextStep}</div>}
         {action}
         {role && <WhatYouSign role={role} />}
-        {isMaker && status === "expired" && o.nonce && (
-          <p className="text-xs text-down">This deal has expired. Cancel it to close it for good and free your deposit.</p>
+        {isMaker && status === "expired" && (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-down">
+            {o.nonce ? "This deal has expired. Cancel it to close it for good and free your deposit, then repost." : "This deal has expired."}
+            <Link className="btn-ghost !py-1 text-xs" href={`/create?mint=${v.token.mint}&side=${v.side}&amount=${v.tokenAmount}&price=${v.price}&pay=${v.pay.mint}${o.taker ? `&taker=${o.taker}` : ""}`}>Repost with same terms</Link>
+          </div>
+        )}
+        {!isMaker && (
+          <div className="flex flex-wrap gap-3 text-xs text-muted">
+            <button
+              className="hover:text-down"
+              disabled={!!reported}
+              onClick={async () => {
+                const reason = prompt("What's wrong with this deal? (fake token, scam, spam…)") ?? "";
+                const r = await fetch(`/api/deals/${o.id}/report`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason }) });
+                const d = await r.json().catch(() => ({}));
+                setReported(r.ok ? "Reported. Thank you." : d.error ?? "Couldn't report");
+              }}
+            >
+              {reported ?? "⚑ Report this deal"}
+            </button>
+            <button className="hover:text-fg" onClick={() => toggle(o.maker)}>{isHidden(o.maker) ? "Show this seller's offers again" : "Hide offers from this seller"}</button>
+          </div>
         )}
         <p className="text-xs text-muted">Real deals only live on <b>ontrace.space</b>. Screenshots prove nothing; open the link. <Link className="text-accent hover:underline" href={`/verify?id=${o.id}`}>Verify this deal</Link></p>
       </div>
@@ -133,6 +161,29 @@ export default function DealCard({ address, initial, isNew, autoRequest }: { add
         <ShareBlink address={o.id} text={`${dealHeadline(v)}\n${dealSubline(o, v)}`} privateFor={o.taker} />
         <Link href={`/token/${v.token.mint}`} className="card block p-5 text-sm hover:border-muted">See all ${v.token.symbol} offers and top holders →</Link>
       </div>
+    </div>
+  );
+}
+
+/** What the viewer gives and receives (or what each side gives, for onlookers). */
+function GiveGet({ o, v, me }: { o: DealJSON; v: ReturnType<typeof dealView>; me?: string }) {
+  const seller = `${fmtNum(v.giveUi)} ${o.giveMint === v.token.mint ? v.token.symbol : v.pay.symbol}`;
+  const buyer = `${fmtNum(v.wantUi)} ${o.wantMint === v.token.mint ? v.token.symbol : v.pay.symbol}`;
+  const isSeller = me === o.maker;
+  const rows = isSeller
+    ? [["You give", seller], ["You receive", buyer]]
+    : me
+      ? [["You give", buyer], ["You receive", seller]]
+      : [["Seller gives", seller], ["Buyer gives", buyer]];
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      {rows.map(([k, val], i) => (
+        <div key={k} className={`rounded-xl border p-3 ${i === 0 ? "border-down/20 bg-down/5" : "border-up/20 bg-up/5"}`}>
+          <div className="text-xs text-muted">{k}</div>
+          <div className="font-mono text-lg font-bold">{val}</div>
+        </div>
+      ))}
+      <div className="col-span-2 text-[11px] text-muted">Plus a tiny Solana network fee paid by the buyer. Expires {new Date(o.expiresAt * 1000).toLocaleString()}.</div>
     </div>
   );
 }

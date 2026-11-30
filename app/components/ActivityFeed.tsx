@@ -15,7 +15,7 @@ export default function ActivityFeed() {
   const amt = (m: string, raw: string) => `${fmtNum(fromRaw(raw, t[m]?.decimals ?? 0))} ${t[m]?.symbol ?? short(m, 3)}`;
   return (
     <section className="card">
-      <h2 className="border-b border-line p-3 font-bold">Recent activity</h2>
+      <h2 className="border-b border-line p-3 font-bold">Recent activity <span className="text-xs font-normal text-muted">new and completed deals</span></h2>
       <ul className="max-h-[420px] divide-y divide-line overflow-y-auto text-sm">
         {!ev.length && (
           <li>
@@ -32,7 +32,8 @@ export default function ActivityFeed() {
               <span className="block text-xs text-muted">
                 {short(e.maker)}
                 {e.kind === "filled" && e.taker && <> → {short(e.taker)}</>} · {timeAgo(e.time)} ·{" "}
-                {e.sig ? <a className="hover:text-accent" href={explorerTx(e.sig)} target="_blank" rel="noreferrer">tx</a> : <Link className="hover:text-accent" href={`/deal/${e.id}`}>deal</Link>}
+                <Link className="hover:text-accent" href={`/deal/${e.id}`}>{e.kind === "filled" ? "receipt" : "deal"}</Link>
+                {e.sig && <> · <a className="hover:text-accent" href={explorerTx(e.sig)} target="_blank" rel="noreferrer">tx</a></>}
               </span>
             </span>
           </li>

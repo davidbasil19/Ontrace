@@ -29,12 +29,18 @@ export default function CreateDealForm() {
 
   const [side, setSide] = useState<"SELL" | "BUY">((sp.get("side") as "BUY") === "BUY" ? "BUY" : "SELL");
   const [mint, setMint] = useState(sp.get("mint") ?? "");
-  const [amount, setAmount] = useState("");
-  const [payChoice, setPayChoice] = useState<string>(NATIVE_MINT_STR);
-  const [otherMint, setOtherMint] = useState("");
-  const [mode, setMode] = useState<"market" | "fixed">("market");
+  const [amount, setAmount] = useState(sp.get("amount") ?? "");
+  const [payChoice, setPayChoice] = useState<string>(() => {
+    const p = sp.get("pay");
+    return !p ? NATIVE_MINT_STR : PAYMENT_ASSETS.some((a) => a.mint === p) ? p : "other";
+  });
+  const [otherMint, setOtherMint] = useState(() => {
+    const p = sp.get("pay");
+    return p && !PAYMENT_ASSETS.some((a) => a.mint === p) ? p : "";
+  });
+  const [mode, setMode] = useState<"market" | "fixed">(sp.get("price") ? "fixed" : "market");
   const [pct, setPct] = useState(-5);
-  const [fixed, setFixed] = useState("");
+  const [fixed, setFixed] = useState(sp.get("price") ? String(Number(sp.get("price"))) : "");
   const [cp, setCp] = useState<"open" | "wallet">(sp.get("taker") ? "wallet" : "open");
   const [taker, setTaker] = useState(sp.get("taker") ?? "");
   const [expiry, setExpiry] = useState(EXPIRY_OPTIONS[4].secs);
@@ -48,7 +54,7 @@ export default function CreateDealForm() {
   const pay = validPay ? t[payMint] : undefined;
   const market = token?.priceUsd && pay?.priceUsd ? token.priceUsd / pay.priceUsd : null;
 
-  const [touchedMode, setTouchedMode] = useState(false);
+  const [touchedMode, setTouchedMode] = useState(!!sp.get("price"));
   useEffect(() => {
     if (!market && mode === "market") setMode("fixed");
     if (market && mode === "fixed" && !touchedMode) setMode("market");

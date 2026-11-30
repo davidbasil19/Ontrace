@@ -2,6 +2,7 @@ import { ImageResponse } from "next/og";
 import { BRAND } from "./brand";
 import type { DealView } from "./deal";
 import { fmtNum, fmtPct, short, timeLeft } from "./format";
+import { CLUSTER } from "./config";
 
 const accent = "#2F5BFF";
 const signal = "#FF5A1F";
@@ -39,7 +40,10 @@ export function dealImage(v: DealView, offer: { expiresAt: number; taker: string
           <div style={{ display: "flex", padding: "14px 24px", borderRadius: 18, flexShrink: 0, background: "#FFFFFF", border: "2px solid #E4E2DA" }}>{`Expires in ${timeLeft(offer.expiresAt)}`}</div>
           {offer.taker && <div style={{ display: "flex", padding: "14px 24px", borderRadius: 18, flexShrink: 0, background: "#FFFFFF", border: "2px solid #E4E2DA" }}>{`Private: ${short(offer.taker)}`}</div>}
         </div>
-        <div style={{ display: "flex", marginTop: "auto", fontSize: 34, color: "#6B6A64" }}>No escrow · one atomic transaction · take it right here</div>
+        <div style={{ display: "flex", marginTop: "auto", justifyContent: "space-between", alignItems: "center", fontSize: 32, color: "#6B6A64" }}>
+          <span>{`Solana ${CLUSTER === "devnet" ? "devnet (test)" : "mainnet"} · no escrow · one transaction`}</span>
+          <span style={{ display: "flex", background: accent, color: "#FFFFFF", padding: "14px 28px", borderRadius: 18, fontWeight: 800 }}>Review deal →</span>
+        </div>
       </div>
     ),
     { ...size, headers: { "cache-control": "public, max-age=30" } },

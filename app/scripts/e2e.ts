@@ -322,6 +322,30 @@ async function main() {
   ok((await get(`status=all&scope=mine&maker=${M}`)).some((d) => d.id === t6.id), "visible in the seller's own deals");
   ok((await get(`status=all&taker=${B}`)).some((d) => d.id === t6.id), "visible in the named buyer's inbox");
 
+  console.log("\n11) Reports, rate limits, receipts, pilot stats");
+  const t7 = terms(maker, { giveMint: MEME.toBase58(), giveAmount: "2000", wantMint: USDC.toBase58(), wantAmount: "2000" });
+  const ts7 = Math.floor(Date.now() / 1000);
+  await route.POST(new Request("http://x/api/deals", { method: "POST", headers: { "x-forwarded-for": "9.9.9.1" }, body: JSON.stringify({ kind: "request", terms: t7, ts: ts7, signature: signMsg(maker, authMessage("list", t7.id, M, ts7, listingExtra(t7))) }) }));
+  ok((await get("status=all")).some((d) => d.id === t7.id), "open listing is public");
+  const report = (await import("../app/api/deals/[id]/report/route")).POST;
+  const rep = (ip: string) => report(new Request("http://x", { method: "POST", headers: { "x-forwarded-for": ip }, body: JSON.stringify({ reason: "test" }) }), { params: Promise.resolve({ id: t7.id }) });
+  ok((await rep("1.1.1.1")).status === 200, "a visitor can report a deal");
+  ok((await rep("1.1.1.1")).status === 400, "the same visitor can't report twice");
+  await rep("1.1.1.2");
+  ok((await get("status=all")).some((d) => d.id === t7.id), "still listed after 2 reports");
+  await rep("1.1.1.3");
+  ok(!(await get("status=all")).some((d) => d.id === t7.id), "hidden from public lists after 3 reports");
+  const one = await (await import("../app/api/deals/[id]/route")).GET(new Request("http://x"), { params: Promise.resolve({ id: t7.id }) });
+  ok(((await one.json()) as { flagged: boolean }).flagged === true, "deal page shows the reported warning");
+  let blocked = 0;
+  for (let i = 0; i < 12; i++) if ((await rep("2.2.2.2")).status === 429) blocked++;
+  ok(blocked >= 1, "report spam from one visitor is rate limited");
+  const receipt = await (await import("../app/api/deals/[id]/route")).GET(new Request("http://x"), { params: Promise.resolve({ id: t1.id }) });
+  const r1 = (await receipt.json()) as { state: string; fillSig?: string; filledBy?: string; closedAt?: number };
+  ok(r1.state === "filled" && !!r1.fillSig && r1.filledBy === B && !!r1.closedAt, "filled deals keep a receipt (terms, buyer, time, transaction)");
+  const m = await S.pilotMetrics(30);
+  ok(m.filled === 2 && m.qualifiedOffers > 0 && m.fillRate > 0 && m.medianTimeToFillSec !== null && m.repeatMakers >= 1 && m.reportedDeals === 1, `pilot stats computed (fill rate ${Math.round(m.fillRate * 100)}%, ${m.repeatMakers} repeat maker, ${m.reportedDeals} reported)`);
+
   console.log(`\nAll ${pass} checks passed.`);
 }
 main().catch((e) => {

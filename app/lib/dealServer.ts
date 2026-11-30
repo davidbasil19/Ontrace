@@ -38,6 +38,8 @@ export interface DealRecord extends DealTerms {
   closedAt?: number;
   checkedAt?: number;
   funded?: boolean;
+  reports?: string[]; // hashed reporter ids
+  flagged?: boolean; // hidden from public lists after several reports
 }
 
 export interface DealEvent {
@@ -57,12 +59,14 @@ export interface DealEvent {
 const K = {
   deal: (id: string) => `deal:${id}`,
   open: "deals:open",
+  all: "deals:all",
   events: "events",
 };
 
 export const getDeal = (id: string) => kv.get<DealRecord>(K.deal(id));
 async function saveDeal(d: DealRecord) {
   await kv.set(K.deal(d.id), d);
+  await kv.sadd(K.all, d.id);
   if (d.state === "open") await kv.sadd(K.open, d.id);
   else await kv.srem(K.open, d.id);
 }
@@ -248,6 +252,48 @@ async function fill(d: DealRecord, taker: string, sig: string) {
   return null;
 }
 
+// ---------------------------------------------------------------- reports
+
+export const REPORT_THRESHOLD = 3;
+export async function reportDeal(d: DealRecord, reporter: string) {
+  d.reports ??= [];
+  if (d.reports.includes(reporter)) return "You already reported this deal";
+  d.reports.push(reporter);
+  if (d.reports.length >= REPORT_THRESHOLD) d.flagged = true;
+  await saveDeal(d);
+  return null;
+}
+
+// ---------------------------------------------------------------- pilot metrics
+
+export async function pilotMetrics(sinceDays = 30) {
+  const ids = await kv.smembers(K.all);
+  const since = Date.now() / 1000 - sinceDays * 86400;
+  const deals = (await Promise.all(ids.map(getDeal))).filter((d): d is DealRecord => !!d && d.createdAt >= since);
+  // "Qualified": not flagged, and the seller held the tokens when last checked.
+  const qualified = deals.filter((d) => !d.flagged && d.funded !== false);
+  const filled = qualified.filter((d) => d.state === "filled");
+  const ttf = filled.map((d) => (d.closedAt ?? d.createdAt) - d.createdAt).sort((a, b) => a - b);
+  const makers = new Map<string, number>();
+  for (const d of qualified) makers.set(d.maker, (makers.get(d.maker) ?? 0) + 1);
+  const takers = new Set(filled.map((d) => d.filledBy).filter(Boolean));
+  return {
+    windowDays: sinceDays,
+    offers: deals.length,
+    qualifiedOffers: qualified.length,
+    open: qualified.filter((d) => d.state === "open" && d.expiresAt > Date.now() / 1000).length,
+    filled: filled.length,
+    fillRate: qualified.length ? filled.length / qualified.length : 0,
+    medianTimeToFillSec: ttf.length ? ttf[Math.floor(ttf.length / 2)] : null,
+    makers: makers.size,
+    repeatMakers: [...makers.values()].filter((n) => n >= 2).length,
+    uniqueBuyers: takers.size,
+    requestDeals: qualified.filter((d) => d.kind === "request").length,
+    instantDeals: qualified.filter((d) => d.kind === "instant").length,
+    reportedDeals: deals.filter((d) => d.flagged).length,
+  };
+}
+
 // ---------------------------------------------------------------- status
 
 async function makerHolds(d: DealRecord) {
@@ -309,6 +355,9 @@ export type DealJSON = OfferJSON & {
   nonce: string | null;
   filledBy?: string;
   fillSig?: string;
+  closedAt?: number;
+  flagged?: boolean;
+  reportCount: number;
 };
 
 export function toJSON(d: DealRecord): DealJSON {
@@ -333,5 +382,8 @@ export function toJSON(d: DealRecord): DealJSON {
     nonce: d.nonce ?? null,
     filledBy: d.filledBy,
     fillSig: d.fillSig,
+    closedAt: d.closedAt,
+    flagged: !!d.flagged,
+    reportCount: d.reports?.length ?? 0,
   };
 }

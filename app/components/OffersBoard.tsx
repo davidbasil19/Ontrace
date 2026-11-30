@@ -7,12 +7,14 @@ import { fmtNum, fmtPct, short, timeLeft } from "@/lib/format";
 import type { OfferJSON } from "@/lib/serialize";
 import TokenBadge from "./TokenBadge";
 import { DataState } from "./DataState";
+import { useHiddenSellers } from "@/lib/hidden";
 
 const lite = (m: string, t?: TokenLite): TokenLite => t ?? { mint: m, symbol: short(m, 3), decimals: null, priceUsd: null };
 
 export default function OffersBoard({ query = "", title = "Active OTC offers", empty, filter = true }: { query?: string; title?: string; empty?: React.ReactNode; filter?: boolean }) {
   const { data, loading, error, reload } = useOffers(query || "status=live");
   const [q, setQ] = useState("");
+  const { hidden } = useHiddenSellers();
   const offers = data ?? [];
   const tokens = useTokens(offers.flatMap((o) => [o.giveMint, o.wantMint]));
   const [side, setSide] = useState<"ALL" | "SELL" | "BUY">("ALL");
@@ -21,6 +23,7 @@ export default function OffersBoard({ query = "", title = "Active OTC offers", e
   const rows = useMemo(() => {
     const r = offers
       .map((o) => ({ o, v: dealView(o, lite(o.giveMint, tokens[o.giveMint]), lite(o.wantMint, tokens[o.wantMint])) }))
+      .filter((x) => !hidden.includes(x.o.maker))
       .filter((x) => side === "ALL" || x.v.side === side)
       .filter((x) => {
         const n = q.trim().toLowerCase().replace(/^\$/, "");
@@ -29,7 +32,7 @@ export default function OffersBoard({ query = "", title = "Active OTC offers", e
     if (sort === "deal") r.sort((a, b) => score(a) - score(b));
     if (sort === "expiry") r.sort((a, b) => a.o.expiresAt - b.o.expiresAt);
     return r;
-  }, [offers, tokens, side, sort, q]);
+  }, [offers, tokens, side, sort, q, hidden]);
 
   return (
     <section className="card overflow-hidden">
@@ -69,7 +72,15 @@ export default function OffersBoard({ query = "", title = "Active OTC offers", e
               error={error && !data ? error : null}
               onRetry={reload}
               loadingText="Loading offers…"
-              empty={!rows.length ? (q ? `No open offers match “${q}”.` : empty ?? <>No open offers yet. <a className="text-accent underline" href="/create">Create the first one</a>.</>) : null}
+              empty={!rows.length ? (q ? `No open offers match “${q}”.` : empty ?? (
+                <div className="space-y-3">
+                  <div>No open offers yet. Be the first in your community.</div>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <a className="btn-accent !py-1.5 text-xs" href="/create">Create a sell offer</a>
+                    <a className="btn-ghost !py-1.5 text-xs" href="/create?side=BUY">Post a buy request</a>
+                  </div>
+                </div>
+              )) : null}
             />
             {rows.map(({ o, v }) => (
               <tr key={o.address} className="border-t border-line hover:bg-line/40">

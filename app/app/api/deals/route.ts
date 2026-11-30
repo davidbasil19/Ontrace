@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { body, fail, guard, ok } from "@/lib/api";
+import { clientId, limit } from "@/lib/rateLimit";
 import { createInstant, createListing, openDeals, toJSON } from "@/lib/dealServer";
 import { authMessage, listingExtra, verifyWalletMessage, type DealTerms } from "@/lib/deals";
 
@@ -14,7 +15,7 @@ export const GET = guard(async (req: NextRequest) => {
   if (mint) list = list.filter((d) => d.giveMint === mint || d.wantMint === mint);
   // Private deals stay off public lists: only the seller's own view (scope=mine)
   // and the named buyer's inbox (taker=) include them.
-  if (q.get("scope") !== "mine" && !taker) list = list.filter((d) => d.kind !== "instant");
+  if (q.get("scope") !== "mine" && !taker) list = list.filter((d) => d.kind !== "instant" && !d.flagged);
   if ((q.get("status") ?? "live") === "live") list = list.filter((d) => d.status === "live");
   return ok(list.sort((a, b) => b.createdAt - a.createdAt));
 });
@@ -26,6 +27,8 @@ type CreateBody =
 export const POST = guard(async (req: Request) => {
   const b = await body<CreateBody>(req);
   if (!b?.terms) return fail("Missing deal");
+  const rl = (await limit("create-ip", clientId(req), 30, 3600)) ?? (await limit("create-w", b.terms.maker, 15, 3600));
+  if (rl) return fail(rl, 429);
   if (b.kind === "instant") {
     const err = await createInstant(b.terms, b.nonce, b.nonceValue, b.signedTx);
     return err ? fail(err) : ok({ id: b.terms.id });
