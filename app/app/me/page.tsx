@@ -16,7 +16,7 @@ export default function MePage() {
 }
 
 function Mine({ me }: { me: string }) {
-  const mine = useJson<DealJSON[]>(`/api/deals?status=all&maker=${me}`, 15000);
+  const mine = useJson<DealJSON[]>(`/api/deals?status=all&scope=mine&maker=${me}`, 15000);
   const { busy, confirm, reclaim, deposits } = useDeals();
   const { publicKey } = useWallet();
   const [dep, setDep] = useState<{ free: number; sol: number; busy: number } | null>(null);
@@ -47,7 +47,7 @@ function Mine({ me }: { me: string }) {
       )}
       <OffersBoard query={`status=live&taker=${me}`} title="Private deals sent to you 🔒" empty="No private deals for you yet." />
       <OffersBoard query={`status=live&buyer=${me}`} title="Deals you requested" empty="You haven't requested any open deals." />
-      <OffersBoard query={`status=all&maker=${me}`} title="Deals you made" empty="You haven't made any deals yet." />
+      <OffersBoard query={`status=all&scope=mine&maker=${me}`} title="Deals you made" empty="You haven't made any deals yet." />
       <section className="card flex flex-wrap items-center gap-4 p-5 text-sm">
         <div>
           <div className="font-bold">Deposits</div>

@@ -10,6 +10,7 @@ import { useDeals } from "@/lib/useDeals";
 import { goodDeal, KindTag, SideTag } from "./OffersBoard";
 import ShareBlink from "./ShareBlink";
 import TokenBadge from "./TokenBadge";
+import { TokenCheck, WalletRep, WhatYouSign } from "./Trust";
 
 export default function DealCard({ address, initial, isNew, autoRequest }: { address: string; initial: DealJSON | null; isNew?: boolean; autoRequest?: boolean }) {
   const { data, error, reload } = useJson<DealJSON>(`/api/deals/${address}`, 10000);
@@ -41,6 +42,23 @@ export default function DealCard({ address, initial, isNew, autoRequest }: { add
   const live = status === "live";
   const after = () => setTimeout(reload, 800);
   const buyLabel = v.side === "SELL" ? `Buy for ${fmtNum(v.payAmount)} ${v.pay.symbol}` : `Sell ${fmtNum(v.tokenAmount)} ${v.token.symbol}`;
+
+  const role: React.ComponentProps<typeof WhatYouSign>["role"] | null = isMaker
+    ? null
+    : o.kind === "instant" || o.confirmed.includes(me ?? "")
+      ? "take"
+      : o.requests.includes(me ?? "")
+        ? null
+        : "request";
+  const nextStep = isMaker
+    ? o.kind === "instant"
+      ? "Your next step: send the link to the buyer. Only their wallet can take it. You don't need to do anything else."
+      : o.requests.length === 0
+        ? "Your next step: share the link. When someone requests it, you'll see them under Requests and confirm with one signature."
+        : o.confirmed.length && o.requests.every((r) => o.confirmed.includes(r))
+          ? "Confirmed. Waiting for the buyer to complete it. Nothing moves until they do."
+          : "Your next step: confirm a buyer under Requests. Nothing moves until they complete it."
+    : null;
 
   let action: React.ReactNode;
   if (isMaker) {
@@ -97,14 +115,18 @@ export default function DealCard({ address, initial, isNew, autoRequest }: { add
           <Stat k="vs market" v={fmtPct(v.vsMarket)} tone={v.vsMarket == null ? "" : goodDeal(v.side, v.vsMarket) ? "text-up" : "text-down"} />
           <Stat k="Expires in" v={timeLeft(o.expiresAt)} />
           <Stat k="Counterparty" v={o.taker ? `🔒 ${short(o.taker)}` : "Anyone (seller confirms)"} />
-          <Stat k="Seller" v={<Link className="hover:text-accent" href={`/wallet/${o.maker}`}>{short(o.maker, 6)}</Link>} />
           <Stat k="Deal ID" v={o.id} />
+          <Stat k="Created" v={timeAgo(o.createdAt)} />
         </div>
+        <TokenCheck mint={v.token.mint} />
+        <WalletRep address={o.maker} />
+        {nextStep && <div className="rounded-xl border border-accent/30 bg-accent/5 p-3 text-sm text-accent">{nextStep}</div>}
         {action}
+        {role && <WhatYouSign role={role} />}
         {isMaker && status === "expired" && o.nonce && (
           <p className="text-xs text-down">This deal has expired. Cancel it to close it for good and free your deposit.</p>
         )}
-        <p className="text-xs text-muted">The seller signed the exact swap, so the terms can’t be changed. Both sides move in one transaction, or nothing moves.</p>
+        <p className="text-xs text-muted">Real deals only live on <b>ontrace.space</b>. Screenshots prove nothing; open the link. <Link className="text-accent hover:underline" href={`/verify?id=${o.id}`}>Verify this deal</Link></p>
       </div>
       <div className="space-y-5">
         {isMaker && o.kind === "request" && <Requests deal={o} busy={busy} onConfirm={(b) => confirm(o, b).then((r) => r !== null && after())} />}
@@ -119,17 +141,20 @@ export function Requests({ deal, busy, onConfirm }: { deal: DealJSON; busy: bool
   return (
     <div className="card p-5">
       <h3 className="font-bold">Requests ({deal.requests.length})</h3>
-      <p className="mt-1 text-sm text-muted">Confirm a buyer to sign the deal for them. If you confirm several, the first to complete it wins; the rest fail safely.</p>
+      <p className="mt-1 text-sm text-muted">Confirming signs the deal for that buyer only. They then complete it from their wallet. If you confirm several, the first to complete wins and the rest fail safely.</p>
       <ul className="mt-3 divide-y divide-line text-sm">
         {!deal.requests.length && <li className="py-3 text-muted">No requests yet. Share your Blink to get some.</li>}
         {deal.requests.map((b) => (
-          <li key={b} className="flex items-center gap-3 py-2">
+          <li key={b} className="flex flex-col gap-2 py-3">
+            <div className="flex items-center gap-3">
             <Link href={`/wallet/${b}`} className="font-mono hover:text-accent">{short(b, 6)}</Link>
             {deal.confirmed.includes(b) ? (
               <span className="ml-auto text-xs font-bold text-up">Confirmed ✓ waiting for buyer</span>
             ) : (
-              <button className="btn-accent ml-auto !py-1 text-xs" disabled={busy || deal.status !== "live"} onClick={() => onConfirm(b)}>Confirm</button>
+              <button className="btn-accent ml-auto !py-1 text-xs" disabled={busy || deal.status !== "live"} onClick={() => onConfirm(b)}>Confirm buyer</button>
             )}
+            </div>
+            <WalletRep address={b} label="Buyer" />
           </li>
         ))}
       </ul>
@@ -143,4 +168,3 @@ const Stat = ({ k, v, tone = "" }: { k: string; v: React.ReactNode; tone?: strin
     <div className={`truncate font-mono ${tone}`}>{v}</div>
   </div>
 );
-export { timeAgo };

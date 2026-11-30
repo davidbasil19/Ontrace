@@ -4,11 +4,12 @@ import { useJson, useTokens } from "@/lib/hooks";
 import { explorerTx } from "@/lib/config";
 import { fmtNum, fromRaw, short, timeAgo } from "@/lib/format";
 import type { DealEvent } from "@/lib/dealServer";
+import { DataState } from "./DataState";
 
 type E = DealEvent;
 
 export default function ActivityFeed() {
-  const { data } = useJson<E[]>("/api/activity", 20000);
+  const { data, loading, error, reload } = useJson<E[]>("/api/activity", 20000);
   const ev = Array.isArray(data) ? data : [];
   const t = useTokens(ev.flatMap((e) => [e.giveMint, e.wantMint]));
   const amt = (m: string, raw: string) => `${fmtNum(fromRaw(raw, t[m]?.decimals ?? 0))} ${t[m]?.symbol ?? short(m, 3)}`;
@@ -16,7 +17,11 @@ export default function ActivityFeed() {
     <section className="card">
       <h2 className="border-b border-line p-3 font-bold">Recent activity</h2>
       <ul className="max-h-[420px] divide-y divide-line overflow-y-auto text-sm">
-        {!ev.length && <li className="p-4 text-muted">No activity yet.</li>}
+        {!ev.length && (
+          <li>
+            <DataState loading={loading} error={error && !data ? error : null} onRetry={reload} empty="No deals yet. New and filled deals will show here." />
+          </li>
+        )}
         {ev.map((e) => (
           <li key={e.id + e.kind + e.time} className="flex items-start gap-2 p-3">
             <span className={`mt-0.5 rounded px-1.5 text-[10px] font-bold ${e.kind === "filled" ? "bg-up/15 text-up" : e.kind === "cancelled" ? "bg-line text-muted" : "bg-accent/15 text-accent"}`}>

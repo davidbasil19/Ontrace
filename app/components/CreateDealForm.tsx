@@ -5,11 +5,12 @@ import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { EXPIRY_OPTIONS, NATIVE_MINT_STR, PAYMENT_ASSETS } from "@/lib/config";
-import { fmtNum, fmtPct, short, toRaw } from "@/lib/format";
+import { fmtNum, fmtPct, fmtPrice, short, toRaw } from "@/lib/format";
 import { useTokens } from "@/lib/hooks";
 import { getMintMeta } from "@/lib/deals";
 import { useDeals } from "@/lib/useDeals";
 import TokenBadge from "./TokenBadge";
+import { TokenCheck, WhatYouSign } from "./Trust";
 
 const isKey = (s: string) => {
   try {
@@ -118,13 +119,14 @@ export default function CreateDealForm() {
       </div>
 
       <Field label="Token">
-        <input className="input font-mono" placeholder="Paste a token mint address" value={mint} onChange={(e) => setMint(e.target.value)} />
+        <input className="input font-mono" placeholder="Paste the token's address" value={mint} onChange={(e) => setMint(e.target.value)} />
         {token && (
           <div className="mt-2 flex items-center justify-between text-sm">
             <TokenBadge icon={token.icon} symbol={token.symbol} sub={token.name} />
-            <span className="text-muted">{token.priceUsd ? `$${fmtNum(token.priceUsd, 8)}` : "no market price"}</span>
+            <span className="text-muted">{token.priceUsd ? fmtPrice(token.priceUsd) : "no market price"}</span>
           </div>
         )}
+        {validMint && <div className="mt-2"><TokenCheck mint={mint.trim()} compact /></div>}
       </Field>
 
       <Field label={`Amount of ${token?.symbol ?? "tokens"} to ${side === "SELL" ? "sell" : "buy"}`} right={side === "SELL" && balance != null ? <button className="text-accent" onClick={() => setAmount(String(balance))}>MAX {fmtNum(balance)}</button> : null}>
@@ -161,16 +163,23 @@ export default function CreateDealForm() {
         </p>
       </Field>
 
-      <Field label="Counterparty">
-        <div className="flex gap-2">
-          <button className={`tab border border-line ${cp === "open" ? "tab-on" : ""}`} onClick={() => setCp("open")}>Anyone (request)</button>
-          <button className={`tab border border-line ${cp === "wallet" ? "tab-on" : ""}`} onClick={() => setCp("wallet")}>Specific wallet (instant) 🔒</button>
+      <Field label="Who can take this deal?">
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {([
+            ["open", "Anyone can request", "You approve each buyer before anything settles. Listing is free."],
+            ["wallet", "Only one wallet 🔒", "You sign now for that wallet. They can complete it straight away."],
+          ] as const).map(([k, title, sub]) => (
+            <button key={k} onClick={() => setCp(k)} className={`flex-1 rounded-xl border p-3 text-left transition ${cp === k ? "border-accent bg-accent/5" : "border-line bg-panel hover:border-muted"}`}>
+              <div className={`text-sm font-bold ${cp === k ? "text-accent" : ""}`}>{title}</div>
+              <div className="mt-0.5 text-xs text-muted">{sub}</div>
+            </button>
+          ))}
         </div>
-        {cp === "wallet" && <input className="input mt-2 font-mono" placeholder="Counterparty wallet address" value={taker} onChange={(e) => setTaker(e.target.value)} />}
+        {cp === "wallet" && <input className="input mt-2 font-mono" placeholder="Buyer's wallet address" value={taker} onChange={(e) => setTaker(e.target.value)} />}
         <p className="mt-2 text-xs text-muted">
           {cp === "open"
-            ? "Anyone can request your deal. You confirm the buyer with one signature, then they complete it. Listing is free."
-            : "You sign the deal now for this wallet only. They can take it instantly from the link."}
+            ? "After you list: share the link. Buyers tap Request; you confirm one with a single signature; they complete the swap."
+            : "After you sign: send the link to that wallet. They tap Buy and the swap completes. No other wallet can take it."}
         </p>
       </Field>
 
@@ -187,11 +196,12 @@ export default function CreateDealForm() {
         <Row k="You receive" v={side === "SELL" ? `${fmtNum(payAmt)} ${pay?.symbol ?? ""}` : `${fmtNum(tokenAmt)} ${token?.symbol ?? ""}`} />
         <Row k="Price" v={price ? `${fmtNum(price, 10)} ${pay?.symbol} / token` : "—"} />
         <Row k="vs market" v={fmtPct(vs)} />
-        <Row k="Counterparty" v={cp === "open" ? "Anyone (you confirm)" : isKey(taker) ? short(taker.trim(), 6) : "—"} />
+        <Row k="Who can take it" v={cp === "open" ? "Anyone, after you approve them" : isKey(taker) ? `Only ${short(taker.trim(), 6)}` : "—"} />
         <Row k="Platform fee" v="0% · network fee only" />
         <p className="mt-3 text-xs text-muted">Your tokens stay in your wallet. You sign the exact swap, so nobody can change the terms, and both sides move in one transaction or nothing moves. Cancel any time.{cp === "wallet" && " First deal only: a one-time, refundable deposit of ~0.0015 SOL keeps your signed deal valid for days."}</p>
       </div>
 
+      <WhatYouSign role={cp === "open" ? "list" : "instant"} />
       {problems.length > 0 && publicKey && <p className="text-xs text-down">{problems[0]}</p>}
       <button className="btn-accent w-full !py-3" disabled={!publicKey || problems.length > 0 || pending} onClick={submit}>
         {!publicKey ? "Connect wallet to create" : pending ? "Signing…" : cp === "open" ? "List deal & get Blink link" : "Sign deal & get Blink link"}

@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useJson } from "@/lib/hooks";
 import type { TokenInfo } from "@/lib/market";
-import { fmtPct, fmtUsd } from "@/lib/format";
+import { fmtPct, fmtPrice, fmtUsd } from "@/lib/format";
+import { DataState, SourceNote } from "./DataState";
 import TokenBadge from "./TokenBadge";
 
 type Row = TokenInfo & { otc: number; trending: boolean };
@@ -11,7 +12,7 @@ const TABS = ["Trending", "OTC active", "Gainers", "Losers"] as const;
 const TF = ["h1", "h6", "h24"] as const;
 
 export default function MarketsTable() {
-  const { data, loading } = useJson<{ tokens: Row[] }>("/api/markets", 60000);
+  const { data, loading, error, reload, updatedAt } = useJson<{ tokens: Row[] }>("/api/markets", 60000, 20000);
   const [tab, setTab] = useState<(typeof TABS)[number]>("Trending");
   const [tf, setTf] = useState<(typeof TF)[number]>("h24");
 
@@ -27,7 +28,7 @@ export default function MarketsTable() {
   return (
     <section className="card overflow-hidden">
       <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
-        <h2 className="mr-2 font-bold">Markets</h2>
+        <h2 className="mr-2 font-bold">Market data</h2>
         {TABS.map((t) => (
           <button key={t} className={`tab ${tab === t ? "tab-on" : ""}`} onClick={() => setTab(t)}>{t}</button>
         ))}
@@ -51,12 +52,11 @@ export default function MarketsTable() {
             </tr>
           </thead>
           <tbody>
-            {loading && <tr><td colSpan={7} className="px-3 py-8 text-center text-muted">Loading markets…</td></tr>}
-            {!loading && !rows.length && <tr><td colSpan={7} className="px-3 py-8 text-center text-muted">Nothing here yet.</td></tr>}
+            <DataState colSpan={7} loading={loading} error={error && !data ? error : null} onRetry={reload} loadingText="Loading market data…" empty={!rows.length ? (tab === "OTC active" ? "No tokens with open deals yet." : "No market data right now.") : null} />
             {rows.map((t) => (
               <tr key={t.mint} className="border-t border-line hover:bg-line/40">
                 <td className="px-3 py-2"><Link href={`/token/${t.mint}`}><TokenBadge icon={t.icon} symbol={t.symbol} sub={t.name} /></Link></td>
-                <td className="px-3 py-2 text-right font-mono">{fmtUsd(t.priceUsd)}</td>
+                <td className="px-3 py-2 text-right font-mono" title={t.priceUsd ? `$${t.priceUsd}` : ""}>{fmtPrice(t.priceUsd)}</td>
                 <td className={`px-3 py-2 text-right font-mono ${(t.change[tf] ?? 0) >= 0 ? "text-up" : "text-down"}`}>{fmtPct(t.change[tf])}</td>
                 <td className="px-3 py-2 text-right font-mono">{fmtUsd(t.volume24h)}</td>
                 <td className="px-3 py-2 text-right font-mono">{fmtUsd(t.mcap)}</td>
@@ -66,6 +66,10 @@ export default function MarketsTable() {
             ))}
           </tbody>
         </table>
+      </div>
+      <div className="flex justify-between border-t border-line px-3 py-2">
+        <SourceNote source="DexScreener (Solana mainnet prices)" updatedAt={updatedAt} />
+        <span className="text-[11px] text-muted">Prices are for reference. Deals settle at the price in the deal.</span>
       </div>
     </section>
   );

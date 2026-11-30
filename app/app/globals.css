@@ -26,7 +26,8 @@ html, body { background: var(--color-paper); color: var(--color-fg); }
 @utility input { @apply w-full rounded-xl border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent; }
 @utility tab { @apply rounded-lg px-3 py-1.5 text-xs font-semibold text-muted hover:text-fg; }
 @utility tab-on { @apply bg-accent/10 text-accent; }
-.wallet-adapter-button { background: var(--color-accent) !important; color: #ffffff !important; border-radius: 0.75rem !important; height: 38px !important; font-size: 14px !important; }
+.wallet-adapter-button { background: var(--color-accent) !important; color: #ffffff !important; border-radius: 0.75rem !important; height: 40px !important; padding: 0 16px !important; font-size: 14px !important; line-height: 40px !important; white-space: nowrap !important; font-weight: 700 !important; }
+.wallet-adapter-button-start-icon { width: 18px !important; height: 18px !important; margin-right: 8px !important; }
 
 h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.025em; }
 .wallet-adapter-button { font-family: var(--font-display) !important; }

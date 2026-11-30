@@ -18,6 +18,7 @@ export interface TokenInfo {
   mcap: number | null;
   liquidity: number | null;
   dexUrl: string | null;
+  fetchedAt: number;
 }
 
 const DS = "https://api.dexscreener.com";
@@ -126,6 +127,7 @@ export async function getTokens(mints: string[]): Promise<Record<string, TokenIn
         mcap: p?.marketCap ?? p?.fdv ?? null,
         liquidity: p?.liquidity?.usd ?? null,
         dexUrl: p?.url ?? null,
+        fetchedAt: Date.now(),
       };
       cache.set(m, { at: Date.now(), v });
       out[m] = v;
@@ -143,6 +145,23 @@ export async function getTrending(limit = 30): Promise<string[]> {
   ]);
   const mints = [...(top ?? []), ...(latest ?? [])].filter((b) => b.chainId === "solana").map((b) => b.tokenAddress);
   return [...new Set(mints)].slice(0, limit);
+}
+
+export interface PairLite {
+  mint: string;
+  symbol: string;
+  name: string;
+  liquidity: number;
+}
+export async function searchPairs(q: string): Promise<PairLite[]> {
+  const res = await j<{ pairs?: (Pair & { chainId: string })[] }>(`${DS}/latest/dex/search?q=${encodeURIComponent(q)}`);
+  const best = new Map<string, PairLite>();
+  for (const p of (res?.pairs ?? []).filter((x) => x.chainId === "solana")) {
+    const liq = p.liquidity?.usd ?? 0;
+    const cur = best.get(p.baseToken.address);
+    if (!cur || liq > cur.liquidity) best.set(p.baseToken.address, { mint: p.baseToken.address, symbol: p.baseToken.symbol, name: p.baseToken.name, liquidity: liq });
+  }
+  return [...best.values()].sort((a, b) => b.liquidity - a.liquidity);
 }
 
 export async function searchTokens(q: string): Promise<string[]> {

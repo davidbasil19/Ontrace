@@ -7,7 +7,7 @@ import { NATIVE_MINT_STR, USDC_MINT_STR } from "@/lib/config";
 export async function GET() {
   const [trending, offers] = await Promise.all([getTrending(30), openDeals().then((d) => d.map(toJSON)).catch(() => [])]);
   const otc: Record<string, number> = {};
-  for (const o of offers.filter((o) => o.status === "live")) {
+  for (const o of offers.filter((o) => o.status === "live" && o.kind !== "instant")) {
     for (const m of [o.giveMint, o.wantMint]) {
       if (m === NATIVE_MINT_STR || m === USDC_MINT_STR) continue;
       otc[m] = (otc[m] ?? 0) + 1;

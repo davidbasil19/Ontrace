@@ -306,9 +306,21 @@ async function main() {
 
   console.log("\n9) Activity + public API");
   const ev = await S.listEvents();
-  ok(ev.some((e) => e.kind === "filled") && ev.some((e) => e.kind === "cancelled") && ev.some((e) => e.kind === "created"), "activity feed has created / filled / cancelled");
-  const list = await (await import("../app/api/deals/route")).GET({ nextUrl: new URL("http://x/api/deals?status=all") } as never);
-  ok(list.status === 200, "deals list endpoint works");
+  ok(ev.some((e) => e.kind === "filled") && ev.some((e) => e.kind === "created"), "activity feed has created and filled deals");
+  ok(!ev.some((e) => e.dealKind === "instant" && e.kind !== "filled"), "private deals stay out of the public feed until filled");
+  const stats = await S.getStats(M);
+  ok(stats.made >= 5 && stats.filled === 2 && stats.cancelled >= 3, `seller track record counted (made ${stats.made}, filled ${stats.filled}, cancelled ${stats.cancelled})`);
+  ok((await S.getStats(B)).bought === 2, "buyer track record counted");
+
+  console.log("\n10) Private deals stay off public lists");
+  const t6 = terms(maker, { giveMint: MEME.toBase58(), giveAmount: "1000", wantAmount: "1000", taker: B });
+  ok((await makeInstant(maker, t6)).err === null, "private deal created");
+  const route = await import("../app/api/deals/route");
+  const get = async (q: string) => (await (await route.GET({ nextUrl: new URL("http://x/api/deals?" + q) } as never)).json()) as { id: string }[];
+  ok(!(await get("status=all")).some((d) => d.id === t6.id), "not on the public board");
+  ok(!(await get(`status=all&mint=${MEME.toBase58()}`)).some((d) => d.id === t6.id), "not on the token page");
+  ok((await get(`status=all&scope=mine&maker=${M}`)).some((d) => d.id === t6.id), "visible in the seller's own deals");
+  ok((await get(`status=all&taker=${B}`)).some((d) => d.id === t6.id), "visible in the named buyer's inbox");
 
   console.log(`\nAll ${pass} checks passed.`);
 }

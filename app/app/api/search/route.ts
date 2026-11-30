@@ -5,7 +5,10 @@ import { getTokens, searchTokens } from "@/lib/market";
 import { getDeal, serverConn } from "@/lib/dealServer";
 
 export async function GET(req: NextRequest) {
-  const q = (req.nextUrl.searchParams.get("q") ?? "").trim();
+  let q = (req.nextUrl.searchParams.get("q") ?? "").trim();
+  // Accept full deal links: https://ontrace.space/deal/<id>
+  const m = q.match(/\/deal\/([1-9A-HJ-NP-Za-km-z]{12,24})/);
+  if (m) q = m[1];
   if (!q) return NextResponse.json({ results: [] });
   if (/^[1-9A-HJ-NP-Za-km-z]{12,24}$/.test(q) && (await getDeal(q).catch(() => null)))
     return NextResponse.json({ results: [{ type: "deal", address: q }] });

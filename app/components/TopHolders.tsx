@@ -12,15 +12,21 @@ export default function TopHolders({ mint }: { mint: string }) {
   const { publicKey } = useWallet();
   const [rows, setRows] = useState<H[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
+    let live = true;
+    setRows(null);
+    setErr(null);
+    const timeout = new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), 15000));
     (async () => {
       try {
         const m = new PublicKey(mint);
-        const [largest, supply] = await Promise.all([connection.getTokenLargestAccounts(m), connection.getTokenSupply(m)]);
+        const [largest, supply] = await Promise.race([Promise.all([connection.getTokenLargestAccounts(m), connection.getTokenSupply(m)]), timeout]);
         const accs = largest.value.slice(0, 20);
         const parsed = await connection.getMultipleParsedAccounts(accs.map((a) => a.address));
         const total = supply.value.uiAmount || 1;
+        if (!live) return;
         setRows(
           accs.map((a, i) => {
             const d = parsed.value[i]?.data as ParsedAccountData | undefined;
@@ -28,19 +34,27 @@ export default function TopHolders({ mint }: { mint: string }) {
           }),
         );
       } catch (e) {
-        setErr("Holder data unavailable on this RPC");
+        if (live) setErr((e as Error).message === "timeout" ? "Holder data is taking too long. The network may be busy." : "Couldn't load holders for this token on this network.");
       }
     })();
-  }, [mint, connection]);
+    return () => {
+      live = false;
+    };
+  }, [mint, connection, tick]);
 
   return (
     <section className="card">
       <div className="border-b border-line p-3">
         <h2 className="font-bold">Top holders</h2>
-        <p className="text-xs text-muted">Pitch a private deal straight to a whale. Only their wallet can take it.</p>
+        <p className="text-xs text-muted">Pitch a private deal straight to a whale. Only their wallet can take it. Source: Solana on-chain data.</p>
       </div>
       <ul className="divide-y divide-line text-sm">
-        {err && <li className="p-4 text-muted">{err}</li>}
+        {err && (
+          <li className="flex flex-col items-center gap-2 p-6 text-center">
+            <span className="text-sm text-down">{err}</span>
+            <button className="btn-ghost !py-1 text-xs" onClick={() => setTick((t) => t + 1)}>Try again</button>
+          </li>
+        )}
         {!rows && !err && <li className="p-4 text-muted">Loading on-chain holders…</li>}
         {rows?.map((h, i) => (
           <li key={h.owner + i} className="flex items-center gap-3 px-3 py-2">

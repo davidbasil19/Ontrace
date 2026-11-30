@@ -42,6 +42,7 @@ export interface DealRecord extends DealTerms {
 
 export interface DealEvent {
   kind: "created" | "filled" | "cancelled";
+  dealKind?: "instant" | "request";
   id: string;
   maker: string;
   taker?: string | null;
@@ -66,13 +67,40 @@ async function saveDeal(d: DealRecord) {
   else await kv.srem(K.open, d.id);
 }
 async function event(d: DealRecord, kind: DealEvent["kind"], extra: Partial<DealEvent> = {}) {
+  if (kind === "created") await bump(d.maker, "made");
+  if (kind === "cancelled") await bump(d.maker, "cancelled");
+  if (kind === "filled") {
+    await bump(d.maker, "filled");
+    await bump(extra.taker, "bought");
+  }
   await kv.lpush(
     K.events,
-    { kind, id: d.id, maker: d.maker, taker: d.taker, giveMint: d.giveMint, giveAmount: d.giveAmount, wantMint: d.wantMint, wantAmount: d.wantAmount, time: Math.floor(Date.now() / 1000), ...extra },
+    { kind, dealKind: d.kind, id: d.id, maker: d.maker, taker: d.taker, giveMint: d.giveMint, giveAmount: d.giveAmount, wantMint: d.wantMint, wantAmount: d.wantAmount, time: Math.floor(Date.now() / 1000), ...extra },
     100,
   );
 }
-export const listEvents = () => kv.lrange<DealEvent>(K.events, 30);
+/** Public feed: private deals only appear once filled (fills are public on-chain anyway). */
+export const listEvents = async () =>
+  (await kv.lrange<DealEvent>(K.events, 60)).filter((e) => e.dealKind !== "instant" || e.kind === "filled").slice(0, 30);
+
+// ---------------------------------------------------------------- reputation
+
+export interface WalletStats {
+  made: number;
+  filled: number; // deals they made that got filled
+  cancelled: number;
+  bought: number; // deals they took
+  firstSeen: number | null;
+}
+const emptyStats = (): WalletStats => ({ made: 0, filled: 0, cancelled: 0, bought: 0, firstSeen: null });
+export const getStats = async (w: string) => (await kv.get<WalletStats>(`stats:${w}`)) ?? emptyStats();
+async function bump(w: string | null | undefined, field: keyof Omit<WalletStats, "firstSeen">) {
+  if (!w) return;
+  const s = await getStats(w);
+  s[field] += 1;
+  s.firstSeen ??= Math.floor(Date.now() / 1000);
+  await kv.set(`stats:${w}`, s);
+}
 
 // ---------------------------------------------------------------- validation
 

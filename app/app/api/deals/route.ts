@@ -12,6 +12,9 @@ export const GET = guard(async (req: NextRequest) => {
   if (taker) list = list.filter((d) => d.taker === taker);
   if (buyer) list = list.filter((d) => d.requests.includes(buyer) || d.confirmed.includes(buyer));
   if (mint) list = list.filter((d) => d.giveMint === mint || d.wantMint === mint);
+  // Private deals stay off public lists: only the seller's own view (scope=mine)
+  // and the named buyer's inbox (taker=) include them.
+  if (q.get("scope") !== "mine" && !taker) list = list.filter((d) => d.kind !== "instant");
   if ((q.get("status") ?? "live") === "live") list = list.filter((d) => d.status === "live");
   return ok(list.sort((a, b) => b.createdAt - a.createdAt));
 });
