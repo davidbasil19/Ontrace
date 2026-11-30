@@ -46,8 +46,24 @@ function memoryKV(): KV {
   };
 }
 
+/** Keeps devnet and mainnet data apart in the same database (devnet keys stay unprefixed). */
+function namespaced(base: KV, prefix: string): KV {
+  if (!prefix) return base;
+  const k = (key: string) => prefix + key;
+  return {
+    get: (key) => base.get(k(key)),
+    set: (key, v) => base.set(k(key), v),
+    sadd: (key, m) => base.sadd(k(key), m),
+    srem: (key, m) => base.srem(k(key), m),
+    smembers: (key) => base.smembers(k(key)),
+    lpush: (key, v, keep) => base.lpush(k(key), v, keep),
+    lrange: (key, n) => base.lrange(k(key), n),
+  };
+}
+
 export const kvConfigured = !!(url && token);
-export const kv: KV = kvConfigured ? redisKV(new Redis({ url: url!, token: token! })) : memoryKV();
+const PREFIX = (process.env.NEXT_PUBLIC_CLUSTER ?? "devnet") === "mainnet-beta" ? "mainnet:" : "";
+export const kv: KV = namespaced(kvConfigured ? redisKV(new Redis({ url: url!, token: token! })) : memoryKV(), PREFIX);
 
 export function assertKV() {
   if (!kvConfigured && process.env.VERCEL)
