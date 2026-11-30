@@ -12,7 +12,7 @@ export default function ActivityFeed() {
   const { data, loading, error, reload } = useJson<E[]>("/api/activity", 20000);
   const ev = Array.isArray(data) ? data : [];
   const t = useTokens(ev.flatMap((e) => [e.giveMint, e.wantMint]));
-  const amt = (m: string, raw: string) => `${fmtNum(fromRaw(raw, t[m]?.decimals ?? 0))} ${t[m]?.symbol ?? short(m, 3)}`;
+  const amt = (m: string, raw: string) => (t[m]?.decimals == null ? "…" : `${fmtNum(fromRaw(raw, t[m]!.decimals!))} ${t[m]!.symbol}`);
   return (
     <section className="card">
       <h2 className="border-b border-line p-3 font-bold">Recent activity <span className="text-xs font-normal text-muted">new and completed deals</span></h2>

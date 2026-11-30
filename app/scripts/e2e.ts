@@ -346,6 +346,15 @@ async function main() {
   const m = await S.pilotMetrics(30);
   ok(m.filled === 2 && m.qualifiedOffers > 0 && m.fillRate > 0 && m.medianTimeToFillSec !== null && m.repeatMakers >= 1 && m.reportedDeals === 1, `pilot stats computed (fill rate ${Math.round(m.fillRate * 100)}%, ${m.repeatMakers} repeat maker, ${m.reportedDeals} reported)`);
 
+  console.log("\n12) Display safety");
+  const { dealView } = await import("../lib/deal");
+  const { fmtNum } = await import("../lib/format");
+  const raw = { ...S.toJSON((await S.getDeal(t1.id))!) };
+  const unknown = dealView(raw, { mint: raw.giveMint, symbol: "…", decimals: null, priceUsd: null }, { mint: raw.wantMint, symbol: "…", decimals: null, priceUsd: null });
+  ok(fmtNum(unknown.giveUi) === "—" && fmtNum(unknown.wantUi) === "—", "unknown token decimals show “—”, never raw on-chain numbers");
+  const known = dealView(raw, { mint: raw.giveMint, symbol: "MEME", decimals: 6, priceUsd: null }, { mint: raw.wantMint, symbol: "SOL", decimals: 9, priceUsd: null });
+  ok(known.giveUi === 100 && known.wantUi === 2, "known decimals give human amounts (100 MEME for 2 SOL)");
+
   console.log(`\nAll ${pass} checks passed.`);
 }
 main().catch((e) => {

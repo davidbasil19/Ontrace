@@ -9,7 +9,7 @@ import TokenBadge from "./TokenBadge";
 import { DataState } from "./DataState";
 import { useHiddenSellers } from "@/lib/hidden";
 
-const lite = (m: string, t?: TokenLite): TokenLite => t ?? { mint: m, symbol: short(m, 3), decimals: null, priceUsd: null };
+const lite = (m: string, t?: TokenLite): TokenLite => t ?? { mint: m, symbol: "…", decimals: null, priceUsd: null };
 
 export default function OffersBoard({ query = "", title = "Active OTC offers", empty, filter = true }: { query?: string; title?: string; empty?: React.ReactNode; filter?: boolean }) {
   const { data, loading, error, reload } = useOffers(query || "status=live");

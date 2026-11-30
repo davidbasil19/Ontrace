@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useWallet } from "@solana/wallet-adapter-react";
-import { explorerTx } from "@/lib/config";
+import { CLUSTER, explorerTx } from "@/lib/config";
 import { dealHeadline, dealSubline, dealView, type TokenLite } from "@/lib/deal";
 import type { DealJSON } from "@/lib/dealServer";
 import { fmtNum, fmtPct, short, timeAgo, timeLeft } from "@/lib/format";
@@ -37,7 +37,7 @@ export default function DealCard({ address, initial, isNew, autoRequest }: { add
   }
   if (o.state !== "open") return <Receipt d={o} isMaker={me === o.maker} />;
 
-  const lite = (m: string): TokenLite => t[m] ?? { mint: m, symbol: short(m, 3), decimals: null, priceUsd: null };
+  const lite = (m: string): TokenLite => t[m] ?? (o.tokens?.[m] ? { mint: m, ...o.tokens[m] } : { mint: m, symbol: "…", decimals: null, priceUsd: null });
   const v = dealView(o, lite(o.giveMint), lite(o.wantMint));
   const isMaker = me === o.maker;
   const status = o.status ?? "live";
@@ -114,7 +114,7 @@ export default function DealCard({ address, initial, isNew, autoRequest }: { add
         </div>
         <div className="grid grid-cols-2 gap-3 text-sm">
           <Stat k="Price" v={`${fmtNum(v.price, 10)} ${v.pay.symbol}`} />
-          <Stat k="vs market" v={fmtPct(v.vsMarket)} tone={v.vsMarket == null ? "" : goodDeal(v.side, v.vsMarket) ? "text-up" : "text-down"} />
+          <Stat k={CLUSTER === "devnet" ? "vs market (mainnet ref.)" : "vs market"} v={fmtPct(v.vsMarket)} tone={v.vsMarket == null ? "" : goodDeal(v.side, v.vsMarket) ? "text-up" : "text-down"} />
           <Stat k="Expires in" v={timeLeft(o.expiresAt)} />
           <Stat k="Who can take it" v={o.taker ? `🔒 ${short(o.taker)}` : "Anyone (seller approves)"} />
           <Stat k="Deal ID" v={o.id} />
@@ -183,7 +183,10 @@ function GiveGet({ o, v, me }: { o: DealJSON; v: ReturnType<typeof dealView>; me
           <div className="font-mono text-lg font-bold">{val}</div>
         </div>
       ))}
-      <div className="col-span-2 text-[11px] text-muted">Plus a tiny Solana network fee paid by the buyer. Expires {new Date(o.expiresAt * 1000).toLocaleString()}.</div>
+      <div className="col-span-2 text-[11px] text-muted">
+        Plus a tiny Solana network fee paid by the buyer. Expires {new Date(o.expiresAt * 1000).toLocaleString()}.
+        {CLUSTER === "devnet" && <b className="text-signal"> Devnet test assets: no real value. Market comparisons use mainnet prices for reference only.</b>}
+      </div>
     </div>
   );
 }

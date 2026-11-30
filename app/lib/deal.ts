@@ -26,11 +26,12 @@ export interface DealView {
 }
 
 export function dealView(o: OfferJSON, give: TokenLite, want: TokenLite): DealView {
-  const giveUi = fromRaw(o.giveAmount, give.decimals ?? 0);
-  const wantUi = fromRaw(o.wantAmount, want.decimals ?? 0);
+  // Unknown decimals -> NaN, which every formatter shows as "—" (never a raw on-chain number).
+  const giveUi = give.decimals == null ? NaN : fromRaw(o.giveAmount, give.decimals);
+  const wantUi = want.decimals == null ? NaN : fromRaw(o.wantAmount, want.decimals);
   const buy = PAY.has(o.giveMint) && !PAY.has(o.wantMint);
   const [token, pay, tokenAmount, payAmount] = buy ? [want, give, wantUi, giveUi] : [give, want, giveUi, wantUi];
-  const price = tokenAmount > 0 ? payAmount / tokenAmount : 0;
+  const price = tokenAmount > 0 ? payAmount / tokenAmount : NaN;
   const market = token.priceUsd && pay.priceUsd ? token.priceUsd / pay.priceUsd : null;
   return {
     side: buy ? "BUY" : "SELL",

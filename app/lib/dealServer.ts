@@ -358,7 +358,21 @@ export type DealJSON = OfferJSON & {
   closedAt?: number;
   flagged?: boolean;
   reportCount: number;
+  /** Token names/decimals resolved on the server so amounts render right on first paint. */
+  tokens?: Record<string, { symbol: string; name: string; decimals: number | null; icon: string | null; priceUsd: number | null }>;
 };
+
+/** toJSON + token metadata (for single-deal views and receipts). */
+export async function toJSONWithTokens(d: DealRecord): Promise<DealJSON> {
+  const { getTokens } = await import("./market");
+  const t = await getTokens([d.giveMint, d.wantMint]).catch(() => ({}) as Record<string, never>);
+  const tokens: DealJSON["tokens"] = {};
+  for (const m of [d.giveMint, d.wantMint]) {
+    const x = (t as Record<string, { symbol: string; name: string; decimals: number | null; icon: string | null; priceUsd: number | null }>)[m];
+    if (x) tokens[m] = { symbol: x.symbol, name: x.name, decimals: x.decimals, icon: x.icon, priceUsd: x.priceUsd };
+  }
+  return { ...toJSON(d), tokens };
+}
 
 export function toJSON(d: DealRecord): DealJSON {
   const now = Date.now() / 1000;

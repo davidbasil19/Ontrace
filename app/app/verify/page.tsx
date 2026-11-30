@@ -38,7 +38,7 @@ function Verify() {
 
   const fakeHost = state?.host && !/(^|\.)ontrace\.space$/.test(state.host) && !/vercel\.app$|localhost/.test(state.host);
   const d = state?.deal;
-  const lite = (m: string): TokenLite => t[m] ?? { mint: m, symbol: short(m, 3), decimals: null, priceUsd: null };
+  const lite = (m: string): TokenLite => t[m] ?? (d?.tokens?.[m] ? { mint: m, ...d.tokens[m] } : { mint: m, symbol: "…", decimals: null, priceUsd: null });
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">

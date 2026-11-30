@@ -69,7 +69,9 @@ export default function MarketsTable() {
       </div>
       <div className="flex justify-between border-t border-line px-3 py-2">
         <SourceNote source="DexScreener (Solana mainnet prices)" updatedAt={updatedAt} />
-        <span className="text-[11px] text-muted">Prices are for reference. Deals settle at the price in the deal.</span>
+        <span className="text-[11px] text-muted">
+          {process.env.NEXT_PUBLIC_CLUSTER !== "mainnet-beta" ? "Mainnet reference prices. Deals on this site use devnet test tokens with no real value." : "Prices are for reference. Deals settle at the price in the deal."}
+        </span>
       </div>
     </section>
   );

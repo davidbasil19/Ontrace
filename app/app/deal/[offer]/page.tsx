@@ -3,14 +3,14 @@ import DealCard from "@/components/DealCard";
 import { BRAND } from "@/lib/brand";
 import { dealHeadline, dealSubline, dealView } from "@/lib/deal";
 import { getTokens } from "@/lib/market";
-import { getDeal, refresh, toJSON } from "@/lib/dealServer";
+import { getDeal, refresh, toJSON, toJSONWithTokens } from "@/lib/dealServer";
 
 type P = { params: Promise<{ offer: string }>; searchParams: Promise<{ new?: string; request?: string }> };
 
 async function load(address: string) {
   try {
     const d = await getDeal(address);
-    return d ? toJSON(await refresh(d)) : null;
+    return d ? toJSONWithTokens(await refresh(d)) : null;
   } catch {
     return null;
   }
